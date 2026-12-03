@@ -23,6 +23,62 @@ mock providers, so a module version that needs a new input fails here first. Not
 applied to Azure through these workflows or pipelines yet, so plan your first install with Masterly
 alongside.
 
+## What you need
+
+Collect these before you start. The second column says where each one goes. CI variables and
+secrets are listed for GitHub; on Azure DevOps they go in the variable groups instead.
+
+**Decisions**
+
+| Decision | Choices | Where |
+|---|---|---|
+| CI host | GitHub Actions or Azure DevOps | Which directory you use: `.github/` or `.azure-pipelines/` |
+| Runner inside the network | GitHub-hosted with private networking (GitHub Team or Enterprise Cloud), or an ephemeral self-hosted runner. On Azure DevOps: Managed DevOps Pools or a one-job agent | [The runner](#the-runner) |
+| Network | This repository's `network/`, or subnets your platform team owns | [Why two roots](#layout) |
+| Region and data residency | An Azure region, and the geo your licence allows (`eu`) | `location`, `masterly_region` |
+| Database | The module's own Postgres, or your own | `TF_VAR_EXTERNAL_DATABASE_URL`, left out for the module's own |
+| Break-glass sign-in | Off, or on | `TF_VAR_BREAKGLASS_SECRET_HASH`, left out for off |
+| Who can reach the install | Your users' and clients' public CIDRs | `ingress_allowed_cidrs` |
+| Size and resilience | Postgres size and zone-redundant HA are set in `install/main.tf`. Zone-redundant environments are off; decide before the first apply, because Azure sets them only at creation | `postgres_sku_name`, `postgres_zone_redundant_ha` and `environment_zone_redundant` in `install/main.tf` |
+| People | Who approves applies, and who may open pull requests | The apply Environment, and repository access |
+
+**From Azure**
+
+| Value | Goes in |
+|---|---|
+| Tenant id and subscription id | `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, and `subscription_id` in both `terraform.tfvars` |
+| State storage account: resource group and name | `TFSTATE_RESOURCE_GROUP`, `TFSTATE_STORAGE_ACCOUNT` |
+| Client ids of the plan and apply identities, per Install | `AZURE_CLIENT_ID` on each Environment |
+| A free `/21` address space | `address_space` in `network/terraform.tfvars` |
+| Your GitHub organization's or enterprise's databaseId, only for GitHub-hosted private networking | `github_business_id` |
+| The tags your Azure Policy requires | `tags` in both `terraform.tfvars` |
+
+**From your identity provider (Microsoft Entra ID)**
+
+| Value | Goes in |
+|---|---|
+| Directory (tenant) id | `oidc_tenant_id` |
+| The sign-in app registration's client id and secret | `oidc_client_id`, `TF_VAR_OIDC_CLIENT_SECRET` |
+| The platform sign-in gate's client id (lower case) and secret: the same registration or its own | `builtin_auth_client_id`, `TF_VAR_BUILTIN_AUTH_CLIENT_SECRET` |
+| The first Owner's email address, one you can sign in as | `initial_owner_email` |
+
+**From your Masterly install bundle**
+
+| Value | Goes in |
+|---|---|
+| Organization id | `org_id` |
+| Registry pull token: name and password | `REGISTRY_USERNAME`, `TF_VAR_REGISTRY_PASSWORD` |
+| Licence token | `TF_VAR_LICENSE_TOKEN` |
+| `license-issuer.jwk.json` | `LICENSE_PUBLIC_JWK` |
+
+**Your own**
+
+| Value | Goes in |
+|---|---|
+| The Install's short name | `install` in both `terraform.tfvars` (`prod`) |
+| Your organization's display name | `org_name` |
+| An address for the install's alerts | `alert_email` |
+
 ## Layout
 
 ```text
