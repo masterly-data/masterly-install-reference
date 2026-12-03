@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Azure Pipelines: refuse to apply a commit that no completed pull request created.
 
-The apply pipeline's equivalent of the GitHub apply job's guard (README.md, "Azure DevOps"). A
+The apply pipeline's equivalent of the GitHub apply job's guard (docs/azure-devops.md, step 8). A
 commit on main that no pull request created had no plan reviewed, so the apply stops before
 it signs in to Azure or runs Terraform.
 
@@ -76,7 +76,7 @@ def verdict(branch: str, source_branch: str, commit: str, response: dict | None)
             f"commit {commit} was not created by a completed pull request into {branch}, so no "
             f"plan was reviewed (pull requests found for it: {seen or 'none'}). If it came from "
             f"a pull request completed with 'Rebase and fast-forward', limit {branch}'s branch "
-            f"policy to 'Merge (no fast forward)' and 'Squash commit' (README.md, 'Azure DevOps')"
+            f"policy to 'Merge (no fast forward)' and 'Squash commit' (docs/azure-devops.md, step 8)"
         )
     return None
 

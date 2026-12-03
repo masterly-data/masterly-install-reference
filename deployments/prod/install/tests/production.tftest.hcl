@@ -4,8 +4,7 @@
 # refuses a production plan with any required input missing, so a module upgrade that adds a
 # requirement fails here, in the pull request that bumps the version, and not at your first
 # real plan. What it cannot prove: anything Azure decides (quota, policy, names, the vault
-# firewall). Only a real plan and apply cover those (README.md, "What is proven, and what is
-# not").
+# firewall). Only a real plan and apply cover those (README.md, "Status").
 
 mock_provider "azurerm" {
   mock_data "azurerm_client_config" {

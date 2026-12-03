@@ -1,4 +1,4 @@
-# Non-secret values only. Committed. Secrets are TF_VAR_* (README.md, "Secrets").
+# Non-secret values only. Committed. Secrets are TF_VAR_* (README.md, "GitHub setup").
 subscription_id = "00000000-0000-0000-0000-000000000000" # REPLACE
 install         = "prod"
 location        = "swedencentral"

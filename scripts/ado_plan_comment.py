@@ -14,8 +14,8 @@ also tries to post the plan as a pull request comment, in a thread marked closed
 Posting is opt-in. It needs "Contribute to pull requests" for the project's build service, which
 the build service does not have by default, and which also lets it vote unless the repository's
 Strict Vote Mode is on: since every pull request's plan run carries the build service's token,
-granting it without Strict Vote Mode lets a pull request's plan approve pull requests. README.md,
-"Azure DevOps", steps 6 and 8, say when it is acceptable. Refused for lack of that permission,
+granting it without Strict Vote Mode lets a pull request's plan approve pull requests. docs/azure-devops.md,
+steps 6 and 8, say when it is acceptable. Refused for lack of that permission,
 the script says so in one line and the run passes.
 
 A comment holds at most 150,000 characters; the plan is cut to its last 60,000 characters,
@@ -123,7 +123,7 @@ def main() -> int:
         if e.code in (401, 403):
             # The default: the build service may not comment. Not a fault, so not a warning.
             print("The plan is on this run's summary. Commenting it on the pull request is off "
-                  "(README.md, 'Azure DevOps', step 6).")
+                  "(docs/azure-devops.md, step 6).")
             return 0
         print(f"##vso[task.logissue type=warning]could not comment the plan on the pull request "
               f"(HTTP {e.code}); it is on this run's summary.")

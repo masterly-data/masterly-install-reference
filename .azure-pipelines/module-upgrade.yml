@@ -9,8 +9,8 @@
 # No Azure access. It pushes branches and opens pull requests as its own identity, through the
 # Azure DevOps service connection masterly-module-upgrade (workload identity federation, no
 # secret), never as the project's build service: every pull request's plan run carries the build
-# service's token, so the build service must not be able to push or vote (README.md,
-# "Azure DevOps", step 6).
+# service's token, so the build service must not be able to push or vote (docs/azure-devops.md,
+# step 6).
 
 trigger: none
 pr: none

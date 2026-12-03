@@ -150,7 +150,7 @@ def select(repo: Path, paths: list[str], everything: bool):
             message = (
                 f"deployments/{n}/install needs an agent pool inside the install's network, and "
                 f"installs.yml names none for {n}: add 'pool: <its name>' under '- name: {n}' "
-                f"once the pool exists (README.md, 'Azure DevOps', steps 4 and 5)"
+                f"once the pool exists (docs/azure-devops.md, steps 4 and 5)"
             )
             if n in direct:
                 errors.append(message)

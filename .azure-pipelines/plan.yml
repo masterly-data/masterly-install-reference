@@ -3,7 +3,7 @@
 # plan is commented on the pull request.
 #
 # Azure Repos runs it through main's branch policy (Build validation), not through a trigger
-# here (README.md, "Azure DevOps"). A manual run plans every Install.
+# here (docs/azure-devops.md). A manual run plans every Install.
 
 trigger: none
 pr: none # Azure Repos ignores this; the branch policy queues pull request runs
