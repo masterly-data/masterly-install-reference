@@ -11,7 +11,11 @@ mock_provider "azurerm" {}
 mock_provider "azapi" {}
 
 variables {
+  # Every input this root reads from terraform.tfvars, so that no edit there can break these runs.
   subscription_id = "00000000-0000-0000-0000-000000000000"
+  install         = "prod"
+  location        = "swedencentral"
+  address_space   = "10.20.0.0/21"
 }
 
 run "environment_subnets" {

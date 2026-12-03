@@ -36,7 +36,8 @@ takes, and the sections after it give the setup in order. On Azure DevOps, also 
 
 ## Checks
 
-These need no cloud access and no secrets. Run them before you open a pull request:
+These need no Azure access and no secrets, only the Terraform Registry and GitHub. Run them
+before you open a pull request:
 
 ```bash
 terraform fmt -check -recursive
