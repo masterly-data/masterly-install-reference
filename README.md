@@ -90,6 +90,7 @@ deployments/prod/      one directory per Install; copy it for nonprod
 .azure-pipelines/      the same on Azure Pipelines, plus module-upgrade and the list of Installs
 scripts/               helpers the workflows and pipelines call; each has --selftest
 docs/azure-devops.md   the Azure DevOps setup
+AGENTS.md              guidance for coding agents; CLAUDE.md imports it
 ```
 
 **Why two roots.** In production the install's Key Vault has no public endpoint, and Terraform
