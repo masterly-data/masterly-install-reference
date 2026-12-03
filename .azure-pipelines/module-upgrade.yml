@@ -1,0 +1,48 @@
+# Module upgrades as pull requests: Azure DevOps has no Dependabot, so this proposes them.
+#
+# Daily, for each Install that pins the Masterly module below the newest version published on
+# the Terraform Registry for at least seven days, it opens a pull request into main that changes
+# only that Install's `version` line (scripts/ado_module_upgrade.py). The pull request then runs
+# validate and plan through main's branch policy, like any other. Abandon one to decline that
+# version.
+#
+# No Azure access. It pushes branches and opens pull requests as its own identity, through the
+# Azure DevOps service connection masterly-module-upgrade (workload identity federation, no
+# secret), never as the project's build service: every pull request's plan run carries the build
+# service's token, so the build service must not be able to push or vote (README.md,
+# "Azure DevOps", step 6).
+
+trigger: none
+pr: none
+
+schedules:
+  - cron: "41 5 * * *"
+    displayName: daily
+    branches:
+      include:
+        - main
+    always: true
+
+pool:
+  vmImage: ubuntu-latest
+
+steps:
+  - checkout: self
+    fetchDepth: 1
+    persistCredentials: false
+
+  - task: AzureCLI@3
+    displayName: Propose module upgrades
+    target:
+      settableVariables: none
+    inputs:
+      connectionType: azureDevOps
+      azureDevOpsServiceConnection: masterly-module-upgrade
+      scriptType: bash
+      scriptLocation: inlineScript
+      inlineScript: |
+        set -euo pipefail
+        ADO_TOKEN=$(az account get-access-token --resource 499b84ac-1321-427f-aa17-267ca6975798 --query accessToken -o tsv)
+        echo "##vso[task.setsecret]$ADO_TOKEN"
+        export ADO_TOKEN
+        python3 -I scripts/ado_module_upgrade.py

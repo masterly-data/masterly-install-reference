@@ -1,0 +1,100 @@
+# terraform plan on every pull request, for each Install the change touches. Never applies.
+#
+# network/ runs on a GitHub-hosted runner. install/ runs on the runner inside the install's
+# network (MASTERLY_RUNNER), because in production its Key Vault is reachable only there.
+
+name: plan
+
+on:
+  pull_request:
+    paths:
+      - "deployments/**"
+      - ".github/workflows/**"
+      - "scripts/**"
+  workflow_dispatch: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    # The template repository has no Install to plan or apply: it runs validate only. Every
+    # repository created from it runs this. Without the guard, every commit to the template
+    # shows a failed plan, and a push to its main would create a prod-apply Environment.
+    if: github.repository != 'masterly-data/masterly-install-reference'
+    runs-on: ubuntu-latest
+    outputs:
+      network: ${{ steps.select.outputs.network }}
+      install: ${{ steps.select.outputs.install }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, pinned by digest
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: select
+        env:
+          VARS_JSON: ${{ toJSON(vars) }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = pull_request ]; then
+            # A first push (a repository just created from the template) has no previous commit:
+            # there is nothing to compare, and nothing filled in yet to apply. Any other diff
+            # failure, such as a base a force-push removed, fails here rather than selecting
+            # nothing in silence.
+            if [ "$BASE" = 0000000000000000000000000000000000000000 ]; then
+              echo "::notice::No previous commit to compare with; nothing selected."
+              python3 -I scripts/changed_installs.py < /dev/null
+              exit 0
+            fi
+            git diff --name-only "$BASE"...HEAD > changed.txt
+            python3 -I scripts/changed_installs.py < changed.txt
+          else
+            python3 -I scripts/changed_installs.py --all < /dev/null
+          fi
+
+  network:
+    needs: changes
+    if: needs.changes.outputs.network != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.network) }}
+    # No secrets are passed: the called job names the Install's GitHub Environment, and reads
+    # that Environment's secrets itself.
+    uses: ./.github/workflows/terraform.yml # zizmor: ignore[self-repository] customers copy this repo; ./ works on every GitHub, $/ does not
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    with:
+      install: ${{ matrix.install }}
+      root: network
+      runner: ubuntu-latest
+      command: plan
+
+  install:
+    needs: [changes, network]
+    # Plan install/ even when network/ was not touched (skipped), but not after it failed.
+    if: always() && needs.changes.result == 'success' && needs.network.result != 'failure' && needs.changes.outputs.install != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.install) }}
+    # No secrets are passed: the called job names the Install's GitHub Environment, and reads
+    # that Environment's secrets itself.
+    uses: ./.github/workflows/terraform.yml # zizmor: ignore[self-repository] customers copy this repo; ./ works on every GitHub, $/ does not
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    with:
+      install: ${{ matrix.install }}
+      root: install
+      runner: ${{ matrix.runner }}
+      command: plan

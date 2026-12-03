@@ -1,0 +1,62 @@
+# Format, validate and the repository's own checks. No Azure access and no secrets.
+#
+# Runs on every pull request into main through main's branch policy (Build validation), on every
+# push to main, and daily: a new module release, or a manifest change, shows up here.
+
+trigger:
+  branches:
+    include:
+      - main
+pr: none # Azure Repos ignores this; the branch policy queues pull request runs
+
+schedules:
+  - cron: "17 5 * * *"
+    displayName: daily
+    branches:
+      include:
+        - main
+    always: true
+
+pool:
+  vmImage: ubuntu-latest
+
+steps:
+  - checkout: self
+    fetchDepth: 1
+    persistCredentials: false
+
+  - template: templates/terraform-install.yml
+
+  - bash: terraform fmt -check -recursive
+    displayName: Format
+
+  - bash: |
+      set -euo pipefail
+      for root in deployments/*/network deployments/*/install; do
+        [ -d "$root" ] || continue
+        echo "##[group]$root"
+        terraform -chdir="$root" init -backend=false -input=false
+        terraform -chdir="$root" validate
+        # The mock-provider plan: the module accepts this root's production inputs.
+        if [ -d "$root/tests" ]; then terraform -chdir="$root" test; fi
+        echo "##[endgroup]"
+      done
+    displayName: Validate every root
+
+  - bash: |
+      set -euo pipefail
+      for s in check_template_pin changed_installs check_runner_network \
+        ado_installs ado_apply_guard ado_plan_comment ado_module_upgrade; do
+        python3 -I "scripts/$s.py" --selftest
+      done
+    displayName: Script selftests
+
+  - bash: python3 -I scripts/ado_installs.py check
+    displayName: The Install list matches deployments/
+
+  # The module version each Install pins is a published release, and any image lines match the
+  # module's MANIFEST.json for it. Upgrading is your decision, proposed by module-upgrade.yml.
+  - bash: python3 -I scripts/check_template_pin.py
+    displayName: Module pin
+    env:
+      CANDIDATE_REF: "" # candidate mode is for Masterly's own release testing, on GitHub

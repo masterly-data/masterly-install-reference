@@ -1,0 +1,47 @@
+# Installs Terraform on the agent, pinned by version and by the SHA-256 of HashiCorp's release
+# archive, so a download that has changed fails here instead of running.
+#
+# The Azure DevOps pipelines need Terraform 1.12 or later: 1.12.0 is the first release whose
+# azurerm backend signs in through an Azure DevOps service connection (workload identity
+# federation). The GitHub workflows use 1.10.5, which cannot. Both are inside the roots'
+# required_version (">= 1.10").
+#
+# To move to another version, take both checksums from
+# https://releases.hashicorp.com/terraform/<version>/terraform_<version>_SHA256SUMS, after
+# checking that file's signature, and change the three parameters together.
+
+parameters:
+  - name: version
+    type: string
+    default: 1.12.2
+  - name: sha256LinuxAmd64
+    type: string
+    default: 1eaed12ca41fcfe094da3d76a7e9aa0639ad3409c43be0103ee9f5a1ff4b7437
+  - name: sha256LinuxArm64
+    type: string
+    default: f8a0347dc5e68e6d60a9fa2db361762e7943ed084a773f28a981d988ceb6fdc9
+
+steps:
+  - bash: |
+      set -euo pipefail
+      case "$(uname -m)" in
+        x86_64) arch=amd64; sum="$TF_SHA256_AMD64" ;;
+        aarch64 | arm64) arch=arm64; sum="$TF_SHA256_ARM64" ;;
+        *)
+          echo "##vso[task.logissue type=error]Terraform is pinned for Linux amd64 and arm64 agents, not $(uname -m)"
+          exit 1
+          ;;
+      esac
+      dir="$AGENT_TEMPDIRECTORY/terraform-$TF_VERSION"
+      zip="terraform_${TF_VERSION}_linux_${arch}.zip"
+      mkdir -p "$dir"
+      curl -fsSL --retry 3 -o "$dir/$zip" "https://releases.hashicorp.com/terraform/$TF_VERSION/$zip"
+      echo "$sum  $dir/$zip" | sha256sum -c -
+      unzip -o -q "$dir/$zip" terraform -d "$dir"
+      echo "##vso[task.prependpath]$dir"
+      "$dir/terraform" version
+    displayName: Install Terraform ${{ parameters.version }}
+    env:
+      TF_VERSION: ${{ parameters.version }}
+      TF_SHA256_AMD64: ${{ parameters.sha256LinuxAmd64 }}
+      TF_SHA256_ARM64: ${{ parameters.sha256LinuxArm64 }}

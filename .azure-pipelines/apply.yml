@@ -1,0 +1,23 @@
+# terraform apply on every merge to main, for each Install the merge touches, behind the
+# <install>-apply Environment's approval. Each Install's apply runs as its
+# masterly-<install>-apply service connection, network/ before install/, and first refuses a
+# commit that no completed pull request created.
+#
+# A manual run applies every Install, each behind its approval.
+
+trigger:
+  batch: false # one run per merge, so each run's change is exactly one pull request's
+  branches:
+    include:
+      - main
+  paths:
+    include:
+      - deployments
+      - .azure-pipelines
+      - scripts
+pr: none
+
+extends:
+  template: installs.yml
+  parameters:
+    command: apply

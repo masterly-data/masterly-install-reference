@@ -1,0 +1,23 @@
+# Module upgrades arrive as pull requests that change the `version` line of each install/
+# root. Read the module's CHANGELOG.md entry for every version the bump crosses first: it says
+# what, if anything, the upgrade needs from you. From 0.23.0 the module chooses the images
+# itself, so no image line moves; README.md, "Upgrades", has the rest.
+version: 2
+updates:
+  - package-ecosystem: terraform
+    directories:
+      - "/deployments/*/install"
+      - "/deployments/*/network"
+    schedule:
+      interval: daily
+    # A new release is proposed a week after it is published, not the day it lands.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

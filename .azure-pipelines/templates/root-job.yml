@@ -1,0 +1,83 @@
+# One job for one root of one Install: a plain job in the plan pipeline, and a deployment job
+# against the <install>-apply Environment in the apply pipeline. installs.yml calls it twice per
+# Install, network/ first.
+#
+# network/ runs on Microsoft-hosted ubuntu-latest, or on the Install's networkPool when one is
+# named: it touches no Key Vault, so it needs no route into the install's network, and on the
+# first pull request that network does not exist yet. install/ runs on the Install's pool,
+# inside the network, because in production its Key Vault is reachable only there.
+
+parameters:
+  - name: install
+    type: object # one entry of installs.yml: name, pool, and optionally networkPool
+  - name: root
+    type: string
+    values: [network, install]
+  - name: command
+    type: string
+    values: [plan, apply]
+
+jobs:
+  - ${{ if eq(parameters.command, 'plan') }}:
+      - job: ${{ parameters.root }}
+        displayName: plan ${{ parameters.install.name }}/${{ parameters.root }}
+        ${{ if eq(parameters.root, 'network') }}:
+          condition: and(succeeded(), eq(stageDependencies.changes.changes.outputs['select.network_${{ parameters.install.name }}'], 'true'))
+        ${{ if eq(parameters.root, 'install') }}:
+          dependsOn: network
+          # Plan install/ when network/ was not touched (skipped), but not after it failed.
+          condition: and(not(canceled()), in(dependencies.network.result, 'Succeeded', 'SucceededWithIssues', 'Skipped'), eq(stageDependencies.changes.changes.outputs['select.install_${{ parameters.install.name }}'], 'true'))
+          timeoutInMinutes: 360
+        pool:
+          ${{ if eq(parameters.root, 'install') }}:
+            name: ${{ parameters.install.pool }}
+          ${{ elseif parameters.install.networkPool }}:
+            name: ${{ parameters.install.networkPool }}
+          ${{ else }}:
+            vmImage: ubuntu-latest
+        variables:
+          - group: masterly-${{ parameters.install.name }}-plan
+        steps:
+          - template: terraform.yml
+            parameters:
+              install: ${{ parameters.install.name }}
+              root: ${{ parameters.root }}
+              command: plan
+
+  - ${{ if eq(parameters.command, 'apply') }}:
+      - deployment: ${{ parameters.root }}
+        displayName: apply ${{ parameters.install.name }}/${{ parameters.root }}
+        # The approval, branch control and exclusive lock are checks on this Environment, set in
+        # Azure DevOps, not here: a change to this file cannot remove them.
+        environment: ${{ parameters.install.name }}-apply
+        # A first production apply can take longer than the 60-minute default; never let a
+        # timeout stop an apply part-way. 360 minutes is the GitHub workflows' default.
+        # (Microsoft-hosted agents on the free tier stop at 60 minutes whatever this says.)
+        timeoutInMinutes: 360
+        ${{ if eq(parameters.root, 'network') }}:
+          condition: and(succeeded(), eq(stageDependencies.changes.changes.outputs['select.network_${{ parameters.install.name }}'], 'true'))
+        ${{ if eq(parameters.root, 'install') }}:
+          dependsOn: network
+          # Apply install/ after network/, or when network/ was not touched; never after it failed.
+          condition: and(not(canceled()), in(dependencies.network.result, 'Succeeded', 'SucceededWithIssues', 'Skipped'), eq(stageDependencies.changes.changes.outputs['select.install_${{ parameters.install.name }}'], 'true'))
+        pool:
+          ${{ if eq(parameters.root, 'install') }}:
+            name: ${{ parameters.install.pool }}
+          ${{ elseif parameters.install.networkPool }}:
+            name: ${{ parameters.install.networkPool }}
+          ${{ else }}:
+            vmImage: ubuntu-latest
+        variables:
+          - group: masterly-${{ parameters.install.name }}-apply
+        workspace:
+          clean: all
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: none
+                - template: terraform.yml
+                  parameters:
+                    install: ${{ parameters.install.name }}
+                    root: ${{ parameters.root }}
+                    command: apply
