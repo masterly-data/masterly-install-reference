@@ -105,7 +105,7 @@ Whichever you choose:
 - **DNS.** The agent must resolve the install's private endpoints, above all the Key Vault's.
 - **Network check.** Before every `install/` plan and apply, the pipeline stops if the agent has no
   address inside `address_space`. For an agent in a peered network, set `MASTERLY_RUNNER_NETWORKS`
-  in both variable groups.
+  in both variable groups, and `create_runner_subnet = false` in `network/terraform.tfvars`.
 
 `network/` runs on Microsoft-hosted `ubuntu-latest` agents. If your organization allows none, give
 the Install a `networkPool` in `installs.yml`, and change the `vmImage: ubuntu-latest` lines in

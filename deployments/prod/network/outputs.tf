@@ -9,8 +9,13 @@ output "environment_subnet_ids" {
 }
 
 output "runner_subnet_id" {
-  value       = azurerm_subnet.runner.id
-  description = "Where the runner that applies install/ runs."
+  value       = var.create_runner_subnet ? azurerm_subnet.runner[0].id : null
+  description = "Where the runner that applies install/ runs. Null with create_runner_subnet = false."
+}
+
+output "subnet_prefixes" {
+  value       = { for name, prefix in local.prefixes : name => prefix if prefix != null }
+  description = "Each subnet's address prefix, by name: private_endpoints, runner, front, app and workers."
 }
 
 output "network_settings_id" {

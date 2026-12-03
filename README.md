@@ -50,7 +50,7 @@ secrets are listed for GitHub; on Azure DevOps they go in the variable groups in
 | State storage account: resource group and name | `TFSTATE_RESOURCE_GROUP`, `TFSTATE_STORAGE_ACCOUNT` |
 | Client ids of the plan and apply identities, per Install | `AZURE_CLIENT_ID` on each Environment |
 | The plan identity's object (principal) id, per Install | `plan_identity_object_id` in `install/terraform.tfvars` |
-| A free `/21` address space | `address_space` in `network/terraform.tfvars` |
+| A free address space: a `/21`, or less (such as a `/24` and a `/28`) with each subnet placed | `address_space` and the subnet prefixes in `network/terraform.tfvars` |
 | Your GitHub organization's or enterprise's databaseId, only for GitHub-hosted private networking | `github_business_id` |
 | The tags your Azure Policy requires | `tags` in both `terraform.tfvars` |
 
@@ -97,6 +97,9 @@ AGENTS.md              guidance for coding agents; CLAUDE.md imports it
 **Why two roots.** In production the install's Key Vault has no public endpoint, and Terraform
 writes the install's secrets into it. So `install/` must be applied from inside the install's
 network. `network/` creates that network, including a subnet for the runner, and touches no vault.
+Given a `/21`, it places every subnet. Given less, such as a `/24` and a `/28`, list both CIDRs and
+set each subnet's prefix, as the commented example in `network/terraform.tfvars` does. With the
+runner in another network, set `create_runner_subnet = false`.
 
 If your platform team already owns the network, delete `network/`. Then point the
 `data "azurerm_subnet"` blocks in `install/main.tf` at your subnets:
@@ -193,7 +196,8 @@ of these:
 
 Before every `install/` plan and apply, the job stops if none of the runner's addresses is inside
 `network/`'s `address_space`. For a runner in a peered network, set `MASTERLY_RUNNER_NETWORKS`
-(or `MASTERLY_RUNNER_NETWORKS_<INSTALL>`) to its CIDRs, comma-separated. That check covers the
+(or `MASTERLY_RUNNER_NETWORKS_<INSTALL>`) to its CIDRs, comma-separated, and
+`create_runner_subnet = false` in `network/terraform.tfvars`. That check covers the
 address range only: the runner must also resolve the vault's private endpoint.
 
 ## The first install

@@ -10,21 +10,57 @@
 # or larger, delegated to Microsoft.App/environments, carrying the rules below), and somewhere
 # your runner can reach them all.
 #
-# The layout of the /21, by /24: .0 and .1 free, .2 snet-pe, .3 snet-runner, .4 free, .5
-# snet-front, .6 snet-app, .7 snet-workers. The last three are where the module would put them on
-# a network it builds itself (its docs/networking.md, "The environment subnets"). The install runs
-# no runtime environment (install/main.tf, retire_runtime_environment), so from module 0.27.0 it
-# needs no runtime subnet; an earlier template put snet-aca, a /23, at .0 and .1.
+# Where the subnets go. With a /21 or larger as the first address_space CIDR, any subnet prefix
+# left unset takes its fixed /24 in it: .0 and .1 free, .2 snet-pe, .3 snet-runner, .4 free,
+# .5 snet-front, .6 snet-app, .7 snet-workers. The last three are where the module would put them
+# on a network it builds itself (its docs/networking.md, "The environment subnets"). With a smaller
+# allocation, such as a /24 and a /28, every prefix is set in terraform.tfvars, which has the
+# module's worked layout for that case (docs/networking.md, "A /24 and a /28"). The install runs
+# no runtime environment (install/main.tf, retire_runtime_environment), so it needs no runtime
+# subnet.
 
 locals {
-  pe_prefix     = cidrsubnet(var.address_space, 24 - tonumber(split("/", var.address_space)[1]), 2)
-  runner_prefix = cidrsubnet(var.address_space, 24 - tonumber(split("/", var.address_space)[1]), 3)
+  first_cidr = var.address_space[0]
+  first_bits = tonumber(split("/", local.first_cidr)[1])
+
+  # The fixed /24 positions, used for any prefix left unset when the first CIDR is a /21 or larger.
+  fixed = local.first_bits <= 21 ? {
+    for name, index in { private_endpoints = 2, runner = 3, front = 5, app = 6, workers = 7 } :
+    name => cidrsubnet(local.first_cidr, 24 - local.first_bits, index)
+  } : {}
+
+  prefixes = {
+    private_endpoints = var.private_endpoints_subnet_prefix != null ? var.private_endpoints_subnet_prefix : lookup(local.fixed, "private_endpoints", null)
+    runner            = !var.create_runner_subnet ? null : var.runner_subnet_prefix != null ? var.runner_subnet_prefix : lookup(local.fixed, "runner", null)
+    front             = var.front_subnet_prefix != null ? var.front_subnet_prefix : lookup(local.fixed, "front", null)
+    app               = var.app_subnet_prefix != null ? var.app_subnet_prefix : lookup(local.fixed, "app", null)
+    workers           = var.workers_subnet_prefix != null ? var.workers_subnet_prefix : lookup(local.fixed, "workers", null)
+  }
+
+  # The subnets this plan creates, and any of them with no prefix to take.
+  wanted  = [for name in keys(local.prefixes) : name if name != "runner" || var.create_runner_subnet]
+  missing = [for name in local.wanted : name if local.prefixes[name] == null]
+
+  present = { for name in local.wanted : name => local.prefixes[name] if local.prefixes[name] != null }
+
+  # Each prefix inside one of the address_space CIDRs.
+  outside = [
+    for name, prefix in local.present : name
+    if !anytrue([
+      for a in var.address_space :
+      tonumber(split("/", prefix)[1]) >= tonumber(split("/", a)[1]) &&
+      cidrhost("${cidrhost(prefix, 0)}/${split("/", a)[1]}", 0) == cidrhost(a, 0)
+    ])
+  ]
+
+  # A workload profiles environment needs a /27 or larger.
+  too_small = [
+    for name, prefix in local.present : name
+    if contains(["front", "app", "workers"], name) && tonumber(split("/", prefix)[1]) > 27
+  ]
 
   # The front, app and workers Container Apps environments (module 0.25.0 and later, ADR 0120).
-  environment_prefixes = {
-    for name, index in { front = 5, app = 6, workers = 7 } :
-    name => cidrsubnet(var.address_space, 24 - tonumber(split("/", var.address_space)[1]), index)
-  }
+  environment_prefixes = { for name in ["front", "app", "workers"] : name => local.prefixes[name] }
 }
 
 resource "azurerm_resource_group" "network" {
@@ -37,22 +73,39 @@ resource "azurerm_virtual_network" "install" {
   name                = "vnet-masterly-${var.install}"
   location            = azurerm_resource_group.network.location
   resource_group_name = azurerm_resource_group.network.name
-  address_space       = [var.address_space]
+  address_space       = var.address_space
   tags                = var.tags
+
+  lifecycle {
+    precondition {
+      condition     = length(local.missing) == 0
+      error_message = "No prefix for ${join(", ", local.missing)}: address_space starts with a CIDR smaller than /21, so set each subnet's prefix in terraform.tfvars (or create_runner_subnet = false for no runner subnet)."
+    }
+    precondition {
+      condition     = length(local.outside) == 0
+      error_message = "The ${join(", ", local.outside)} subnet prefix is not inside address_space."
+    }
+    precondition {
+      condition     = length(local.too_small) == 0
+      error_message = "The ${join(", ", local.too_small)} subnet must be a /27 or larger: a Container Apps workload profiles environment needs one."
+    }
+  }
 }
 
 resource "azurerm_subnet" "private_endpoints" {
   name                 = "snet-pe"
   resource_group_name  = azurerm_resource_group.network.name
   virtual_network_name = azurerm_virtual_network.install.name
-  address_prefixes     = [local.pe_prefix]
+  address_prefixes     = [local.prefixes.private_endpoints]
 }
 
 resource "azurerm_subnet" "runner" {
+  count = var.create_runner_subnet ? 1 : 0
+
   name                 = "snet-runner"
   resource_group_name  = azurerm_resource_group.network.name
   virtual_network_name = azurerm_virtual_network.install.name
-  address_prefixes     = [local.runner_prefix]
+  address_prefixes     = [local.prefixes.runner]
 
   # GitHub-hosted runners with Azure private networking need the subnet delegated to
   # GitHub.Network/networkSettings. A self-hosted runner on a VM needs no delegation.
@@ -83,6 +136,12 @@ resource "azurerm_subnet" "runner" {
   }
 }
 
+# The runner subnet became optional; an Install created before keeps its subnet in place.
+moved {
+  from = azurerm_subnet.runner
+  to   = azurerm_subnet.runner[0]
+}
+
 # Requires the GitHub.Network resource provider to be registered on the subscription
 # (README.md, "Before the first apply").
 resource "azapi_resource" "github_network_settings" {
@@ -95,7 +154,7 @@ resource "azapi_resource" "github_network_settings" {
 
   body = {
     properties = {
-      subnetId   = azurerm_subnet.runner.id
+      subnetId   = azurerm_subnet.runner[0].id
       businessId = var.github_business_id
     }
   }
