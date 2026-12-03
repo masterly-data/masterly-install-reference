@@ -1,0 +1,108 @@
+# The Installs this repository's Azure pipelines plan and apply, and the stages that do it.
+# plan.yml and apply.yml extend this file. It is a template, not a pipeline of its own.
+#
+# Azure Pipelines resolves service connections, variable groups, Environments and agent pools
+# when a run is queued, before any step runs, so the Installs are listed here instead of found
+# at run time. Each Install has one stage, and it runs only when the change touches that Install
+# (scripts/ado_installs.py, which also fails the run when this list and deployments/ disagree).
+#
+# For each Install <i> listed below, the Azure DevOps project needs (README.md, "Azure DevOps"):
+#
+#   service connections  masterly-<i>-plan, masterly-<i>-apply  workload identity federation
+#   variable groups      masterly-<i>-plan, masterly-<i>-apply  the bundle's secrets and the state
+#   Environment          <i>-apply                             approval, branch control, lock
+#   agent pool           pool, below                            inside the install's network
+#
+# An Install has no `pool` until its agent pool exists. Azure Pipelines refuses to queue a run
+# that names a pool that does not exist, and the pool needs the network that the first pull
+# request creates. Until `pool` is set, the Install's install/ job is left out, and a change to
+# its install/ fails the run with the line to add.
+#
+# Another Install: copy deployments/prod/ (README.md, "Another Install"), add its entry between
+# the two marker lines, and create the resources above for it.
+
+parameters:
+  - name: command
+    type: string
+    values: [plan, apply]
+  - name: installs
+    type: object
+    default:
+      # installs: begin
+      - name: prod
+        # Uncomment the next line once the agent pool inside the install's network exists
+        # (README.md, "Azure DevOps", step 4):
+        # pool: masterly-prod
+        # network/ runs on Microsoft-hosted ubuntu-latest unless the next line names another
+        # pool, which needs no route into the install's network:
+        # networkPool: my-pool
+      # installs: end
+
+stages:
+  - stage: changes
+    displayName: Which Installs this change touches
+    jobs:
+      - job: changes
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - checkout: self
+            fetchDepth: 0
+            persistCredentials: false
+          - bash: |
+              set -euo pipefail
+              # A shallow clone has no parent to compare with, and would select nothing in silence.
+              if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+                echo "##vso[task.logissue type=error]The checkout is shallow, so the change cannot be computed. Keep fetchDepth: 0 on this checkout."
+                exit 1
+              fi
+              case "$BUILD_REASON" in
+                PullRequest | IndividualCI | BatchedCI)
+                  # The commit under test is a merge commit: the one Azure Repos builds for a pull
+                  # request, or the one a pull request created on main when it completed with a
+                  # merge or a squash. Its first parent is the target branch without the change.
+                  if ! git rev-parse -q --verify 'HEAD^1' > /dev/null; then
+                    echo "No previous commit to compare with; nothing selected."
+                    python3 -I scripts/ado_installs.py select < /dev/null
+                    exit 0
+                  fi
+                  # --no-renames: a file moved out of a root is a change to that root too.
+                  git diff --name-only --no-renames 'HEAD^1' HEAD | python3 -I scripts/ado_installs.py select
+                  ;;
+                *)
+                  # A manual run plans, or applies, every Install.
+                  python3 -I scripts/ado_installs.py select --all < /dev/null
+                  ;;
+              esac
+            name: select
+            displayName: Select the Installs
+            target:
+              settableVariables:
+                - network_*
+                - install_*
+
+  - ${{ each install in parameters.installs }}:
+      - stage: install_${{ install.name }}
+        displayName: ${{ install.name }}
+        dependsOn: changes
+        condition: >-
+          and(succeeded(),
+              or(eq(dependencies.changes.outputs['changes.select.network_${{ install.name }}'], 'true'),
+                 eq(dependencies.changes.outputs['changes.select.install_${{ install.name }}'], 'true')))
+        # Applies of one Install wait for each other, in order, and are never cancelled part-way.
+        # It takes effect with the Exclusive lock check on the <install>-apply Environment.
+        ${{ if eq(parameters.command, 'apply') }}:
+          lockBehavior: sequential
+        jobs:
+          - template: templates/root-job.yml
+            parameters:
+              install: ${{ install }}
+              root: network
+              command: ${{ parameters.command }}
+          # Only once the Install names its pool: a run that names a missing pool is not queued.
+          - ${{ if install.pool }}:
+              - template: templates/root-job.yml
+                parameters:
+                  install: ${{ install }}
+                  root: install
+                  command: ${{ parameters.command }}

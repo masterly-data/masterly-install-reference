@@ -1,0 +1,171 @@
+# One Terraform root, planned or applied: the steps of one job. root-job.yml calls it for
+# network/ and install/ of each Install, in the plan and the apply pipelines.
+#
+# Authentication is workload identity federation, with no Azure secret stored anywhere. The
+# service connection masterly-<install>-plan or masterly-<install>-apply names the identity;
+# Azure DevOps mints a short-lived token for it, and Azure trusts that token through the
+# identity's federated credential. The AzureCLI@2 task is what makes the job use the service
+# connection. Terraform's providers and backend then ask Azure DevOps for fresh tokens through
+# the same connection (ARM_ADO_PIPELINE_SERVICE_CONNECTION_ID), so an apply that outlives one
+# token still completes.
+#
+# The install's secrets are secret variables of the variable group masterly-<install>-plan or
+# masterly-<install>-apply. They reach Terraform only as TF_VAR_*, in the Terraform step, and
+# only for install/: network/ needs none.
+#
+# Terraform's output is printed with every "##vso[" made inert. The agent executes any line
+# containing one as a logging command, and a plan prints values that came from Azure and from
+# the pull request.
+
+parameters:
+  - name: install
+    type: string
+  - name: root
+    type: string
+    values: [network, install]
+  - name: command
+    type: string
+    values: [plan, apply]
+
+steps:
+  - checkout: self
+    fetchDepth: 1
+    clean: true
+    persistCredentials: false # keeps the job's access token out of .git/config
+
+  # The apply guard: a commit that no completed pull request created had no plan reviewed, so
+  # refuse it before signing in to Azure. It is a guard, not a permission: keep branch policies
+  # on main, and branch control on the apply service connection and Environment, as well.
+  - ${{ if eq(parameters.command, 'apply') }}:
+      - bash: python3 -I scripts/ado_apply_guard.py --branch refs/heads/main
+        displayName: Refuse to apply a commit that never had a plan reviewed
+        target:
+          settableVariables: none
+        env:
+          SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
+  # install/ only: stop in the first second if this agent is outside the install's network,
+  # instead of at the Key Vault after Postgres, Redis and Service Bus exist and are billing.
+  # MASTERLY_RUNNER_NETWORKS[_<INSTALL>], when set as a pipeline or variable-group variable,
+  # overrides network/'s address_space (README.md, "Azure DevOps").
+  - ${{ if eq(parameters.root, 'install') }}:
+      - bash: |
+          set -euo pipefail
+          VARS_JSON=$(python3 -I -c 'import json, os; print(json.dumps({k: v for k, v in os.environ.items() if k.startswith("MASTERLY_RUNNER_NETWORKS")}))')
+          export VARS_JSON
+          python3 -I scripts/check_runner_network.py "$INSTALL" | sed -e 's/^::error::/##vso[task.logissue type=error]/'
+        displayName: Check the agent is inside the install's network
+        target:
+          settableVariables: none
+        env:
+          INSTALL: ${{ parameters.install }}
+
+  - template: terraform-install.yml
+
+  - task: AzureCLI@2
+    displayName: ${{ parameters.command }} ${{ parameters.install }}/${{ parameters.root }}
+    target:
+      settableVariables: none
+    inputs:
+      azureSubscription: masterly-${{ parameters.install }}-${{ parameters.command }}
+      scriptType: bash
+      scriptLocation: inlineScript
+      addSpnToEnvironment: true
+      workingDirectory: $(System.DefaultWorkingDirectory)/deployments/${{ parameters.install }}/${{ parameters.root }}
+      inlineScript: |
+        # shellcheck disable=SC2016 # the '$(' patterns below match unexpanded macro text on purpose
+        set -euo pipefail
+        inert() { sed -E 's/##([vV][sS][oO])\[/##\1 [/g'; }
+
+        # What the variable group must hold. A missing value stops here, by name, rather than
+        # reaching Terraform as "" or as the unexpanded macro text, dollar sign and all, which
+        # is what a reference to an undefined variable becomes.
+        group_name() {
+          case "$1" in
+            TF_VAR_registry_username) echo REGISTRY_USERNAME ;;
+            TF_VAR_license_public_jwk) echo LICENSE_PUBLIC_JWK ;;
+            *) echo "$1" | tr '[:lower:]' '[:upper:]' ;;
+          esac
+        }
+        missing=""
+        for v in AZURE_SUBSCRIPTION_ID TFSTATE_RESOURCE_GROUP TFSTATE_STORAGE_ACCOUNT; do
+          case "${!v:-}" in '' | '$('*) missing="$missing $v" ;; esac
+        done
+        if [ "$ROOT" = install ]; then
+          for v in TF_VAR_registry_username TF_VAR_registry_password TF_VAR_license_token \
+            TF_VAR_oidc_client_secret TF_VAR_builtin_auth_client_secret TF_VAR_license_public_jwk; do
+            case "${!v:-}" in '' | '$('*) missing="$missing $(group_name "$v")" ;; esac
+          done
+          # Optional secrets: drop an empty or undefined one, so the Terraform default (null)
+          # applies instead of "".
+          for v in TF_VAR_breakglass_secret_hash TF_VAR_external_database_url; do
+            case "${!v:-}" in '' | '$('*) unset "$v" ;; esac
+          done
+        fi
+        if [ -n "$missing" ]; then
+          echo "##vso[task.logissue type=error]Not set in the variable group $VARIABLE_GROUP:$missing (README.md, 'Azure DevOps')"
+          exit 1
+        fi
+
+        # Workload identity federation through this task's service connection. ARM_USE_CLI is
+        # off so that nothing falls back to the Azure CLI sign-in this task made, whose token
+        # cannot be refreshed. ARM_USE_AZUREAD signs in to the state account with Entra ID.
+        connection="${AZURESUBSCRIPTION_SERVICE_CONNECTION_ID:-}"
+        if [ -z "$connection" ]; then
+          echo "##vso[task.logissue type=error]The service connection $SERVICE_CONNECTION does not use workload identity federation. Recreate it as README.md, 'Azure DevOps', says: no secret."
+          exit 1
+        fi
+        export ARM_USE_OIDC=true ARM_USE_CLI=false ARM_USE_AZUREAD=true
+        export ARM_ADO_PIPELINE_SERVICE_CONNECTION_ID="$connection"
+        export ARM_OIDC_AZURE_SERVICE_CONNECTION_ID="$connection"
+        export ARM_CLIENT_ID="${AZURESUBSCRIPTION_CLIENT_ID:-${servicePrincipalId:-}}"
+        export ARM_TENANT_ID="${AZURESUBSCRIPTION_TENANT_ID:-${tenantId:-}}"
+        export ARM_SUBSCRIPTION_ID="$AZURE_SUBSCRIPTION_ID"
+        export TF_IN_AUTOMATION=true TF_INPUT=false
+        # The task's own token is not used: Terraform asks for its own, and refreshes them.
+        unset idToken servicePrincipalKey
+
+        terraform init \
+          -backend-config="resource_group_name=$TFSTATE_RESOURCE_GROUP" \
+          -backend-config="storage_account_name=$TFSTATE_STORAGE_ACCOUNT" \
+          -backend-config="key=$STATE_KEY" 2>&1 | inert
+
+        # A pull request's plan takes no state lock, so the plan identity needs read access to
+        # state and nothing more (README.md, "What a pull request can reach"). The apply job's
+        # plan does lock: it is the one that writes.
+        lock=true
+        if [ "$COMMAND" = plan ]; then lock=false; fi
+        terraform plan -no-color -lock="$lock" -out=tfplan 2>&1 | tee plan.txt | inert
+
+        if [ "$COMMAND" = apply ]; then
+          terraform apply -no-color tfplan 2>&1 | inert
+        fi
+    env:
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+      SYSTEM_OIDCREQUESTURI: $(System.OidcRequestUri)
+      COMMAND: ${{ parameters.command }}
+      ROOT: ${{ parameters.root }}
+      STATE_KEY: ${{ parameters.install }}-${{ parameters.root }}.tfstate
+      VARIABLE_GROUP: masterly-${{ parameters.install }}-${{ parameters.command }}
+      SERVICE_CONNECTION: masterly-${{ parameters.install }}-${{ parameters.command }}
+      # Read by the install/ root only. Secret variables reach a step only when mapped here.
+      ${{ if eq(parameters.root, 'install') }}:
+        TF_VAR_registry_username: $(REGISTRY_USERNAME)
+        TF_VAR_registry_password: $(TF_VAR_REGISTRY_PASSWORD)
+        TF_VAR_license_token: $(TF_VAR_LICENSE_TOKEN)
+        TF_VAR_oidc_client_secret: $(TF_VAR_OIDC_CLIENT_SECRET)
+        TF_VAR_builtin_auth_client_secret: $(TF_VAR_BUILTIN_AUTH_CLIENT_SECRET)
+        TF_VAR_breakglass_secret_hash: $(TF_VAR_BREAKGLASS_SECRET_HASH)
+        TF_VAR_external_database_url: $(TF_VAR_EXTERNAL_DATABASE_URL)
+        TF_VAR_license_public_jwk: $(LICENSE_PUBLIC_JWK)
+
+  # The plan is the review artifact: whoever approves the pull request sees what merging it does,
+  # without opening the pipeline log.
+  - ${{ if eq(parameters.command, 'plan') }}:
+      - bash: python3 -I scripts/ado_plan_comment.py "$TITLE" "deployments/$TITLE/plan.txt"
+        displayName: Comment the plan on the pull request
+        target:
+          settableVariables: none
+        env:
+          TITLE: ${{ parameters.install }}/${{ parameters.root }}
+          SYSTEM_ACCESSTOKEN: $(System.AccessToken)

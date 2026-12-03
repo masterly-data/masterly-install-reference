@@ -1,0 +1,20 @@
+# Terraform working state. Never commit .terraform/ or a local state file: state holds the
+# install's secrets in plaintext.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+plan.txt
+crash.log
+
+# Secret inputs reach Terraform as TF_VAR_* environment variables only. terraform.tfvars in
+# each root holds non-secret values and IS committed; anything else ending in .tfvars is not.
+*.tfvars
+!deployments/*/*/terraform.tfvars
+*.auto.tfvars
+
+# The install bundle never enters this repository, by name as a second line of defence.
+bundle.json
+install-secrets.json
+*.jwk.json
