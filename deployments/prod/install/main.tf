@@ -117,6 +117,8 @@ module "masterly" {
   # --- Durable stores (all required in production) --------------------------------
   enable_key_vault           = true
   key_vault_deployer_in_vnet = true
+  # The plan identity reads the vault's secrets when a pull-request plan refreshes them.
+  key_vault_secret_reader_object_ids = [var.plan_identity_object_id]
 
   enable_redis   = true
   redis_offering = "managed"
@@ -146,7 +148,8 @@ module "masterly" {
   # A synchronous standby in another availability zone: a zone failure loses no data. Optional
   # in production from module 0.26.0, and it doubles the server's cost; set false to run
   # without it, and a zone failure is recovered by a point-in-time restore instead.
-  postgres_zone_redundant_ha     = true
+  postgres_zone_redundant_ha = true
+  # 14 days is production's floor on the module's own server: the module refuses fewer.
   postgres_backup_retention_days = 14
 
   # --- Scale ----------------------------------------------------------------------

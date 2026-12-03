@@ -1,3 +1,4 @@
-# Who must review a change. Replace with your own team(s) after "Use this template":
-# a change here changes what your infrastructure pipeline does.
-* @clarsson-masterly
+# Who must review a change. A change here changes what your infrastructure pipeline does, so
+# after you create your repository from this template, uncomment the line below and name your
+# own team. Until then, no one is a required reviewer.
+# * @your-org/your-infrastructure-team

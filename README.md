@@ -19,9 +19,9 @@ first sign-in, is at
 ## Status
 
 Every pull request checks formatting and validates both roots. It also plans `install/` against
-mock providers, so a module version that needs a new input fails here first. Nothing here has been
-applied to Azure through these workflows or pipelines yet, so plan your first install with Masterly
-alongside.
+mock providers, so a module version that needs a new input fails here first. As of 2026-12-03, neither
+the GitHub workflows nor the Azure Pipelines have applied an install to Azure, so plan your first
+install with Masterly alongside. This line will say when each of them has.
 
 ## What you need
 
@@ -49,6 +49,7 @@ secrets are listed for GitHub; on Azure DevOps they go in the variable groups in
 | Tenant id and subscription id | `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, and `subscription_id` in both `terraform.tfvars` |
 | State storage account: resource group and name | `TFSTATE_RESOURCE_GROUP`, `TFSTATE_STORAGE_ACCOUNT` |
 | Client ids of the plan and apply identities, per Install | `AZURE_CLIENT_ID` on each Environment |
+| The plan identity's object (principal) id, per Install | `plan_identity_object_id` in `install/terraform.tfvars` |
 | A free `/21` address space | `address_space` in `network/terraform.tfvars` |
 | Your GitHub organization's or enterprise's databaseId, only for GitHub-hosted private networking | `github_business_id` |
 | The tags your Azure Policy requires | `tags` in both `terraform.tfvars` |
@@ -107,6 +108,15 @@ If your platform team already owns the network, delete `network/`. Then point th
 The `outbound_allowlist` output lists what each subnet must reach outside the network. See the
 module's [networking guide](https://github.com/masterly-data/terraform-azurerm-masterly/blob/main/docs/networking.md).
 
+**Behind a hub.** The module supports private ingress and egress through a hub firewall, but this
+template doesn't expose either yet. Two constraints to plan for:
+
+- Route the environment subnets' `0.0.0.0/0` to a firewall only with an internal front
+  environment. The module doesn't offer forced tunnelling with public ingress, because replies to
+  internet clients may not leave the way they came in.
+- With an internal front environment, clients behind the hub can resolve `frontend_url` only if
+  the environment's private DNS zone is linked to the hub's network.
+
 ## Before the first apply
 
 Do these once, from a laptop with the Azure CLI:
@@ -122,7 +132,7 @@ Do these once, from a laptop with the Azure CLI:
 
    | Identity | GitHub subject | Azure roles |
    |---|---|---|
-   | plan | `repo:<owner>/<repo>:environment:prod-plan` | Reader on the subscription; Storage Blob Data Reader on the state container; after the first apply, Key Vault Secrets User on the install's vault |
+   | plan | `repo:<owner>/<repo>:environment:prod-plan` | Reader on the subscription; Storage Blob Data Reader on the state container. `install/` grants it Key Vault Secrets User on the install's vault, from `plan_identity_object_id` |
    | apply | `repo:<owner>/<repo>:environment:prod-apply` | Contributor and User Access Administrator on the subscription; Storage Blob Data Contributor on the state container |
 
    The apply identity needs `Microsoft.Authorization/roleDefinitions/write`, because the module
@@ -212,6 +222,10 @@ Dependabot opens a pull request for each new module version. On Azure DevOps,
 2. Make the changes it asks for in the same pull request.
 3. Upgrade non-production first.
 
+GitHub gives the run of a Dependabot pull request Dependabot secrets only. If its plan stops for a
+missing secret, add the plan's secrets as Dependabot secrets under the same names. `validate`
+needs no secrets, so it runs either way.
+
 The module chooses the images, so the roots name none. Rolling the running apps to a new image is
 a [separate step](https://masterlydata.com/docs/self-hosted/install/#upgrades).
 
@@ -234,7 +248,10 @@ module version and approvals.
 
 ## Checks you can run locally
 
-These need no cloud access and no secrets:
+These need no Azure access and no secrets. They do reach `registry.terraform.io`,
+`releases.hashicorp.com`, `github.com`, `raw.githubusercontent.com` and
+`release-assets.githubusercontent.com`, for the module, the providers and the module's release
+manifest:
 
 ```bash
 terraform fmt -check -recursive

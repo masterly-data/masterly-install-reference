@@ -18,17 +18,21 @@ mock_provider "azapi" {}
 mock_provider "random" {}
 
 variables {
-  # Well-formed stand-ins for the REPLACE placeholders in terraform.tfvars, which the module
-  # rightly refuses.
-  subscription_id        = "00000000-0000-0000-0000-000000000000"
-  org_id                 = "org_template_test"
-  org_name               = "Template test"
-  oidc_tenant_id         = "00000000-0000-0000-0000-000000000000"
-  oidc_client_id         = "00000000-0000-0000-0000-000000000000"
-  builtin_auth_client_id = "00000000-0000-0000-0000-000000000000"
-  initial_owner_email    = "owner@example.com"
-  alert_email            = "alerts@example.com"
-  ingress_allowed_cidrs  = ["203.0.113.0/24"]
+  # Every input this root reads from terraform.tfvars, with well-formed stand-ins for its
+  # REPLACE placeholders, so that no placeholder or local edit there can break these runs.
+  install                 = "prod"
+  location                = "swedencentral"
+  masterly_region         = "eu"
+  plan_identity_object_id = "11111111-1111-1111-1111-111111111111"
+  subscription_id         = "00000000-0000-0000-0000-000000000000"
+  org_id                  = "org_template_test"
+  org_name                = "Template test"
+  oidc_tenant_id          = "00000000-0000-0000-0000-000000000000"
+  oidc_client_id          = "00000000-0000-0000-0000-000000000000"
+  builtin_auth_client_id  = "00000000-0000-0000-0000-000000000000"
+  initial_owner_email     = "owner@example.com"
+  alert_email             = "alerts@example.com"
+  ingress_allowed_cidrs   = ["203.0.113.0/24"]
 
   registry_username          = "test"
   registry_password          = "test"
@@ -75,4 +79,14 @@ run "production_plan_is_accepted" {
     condition     = !contains(keys(output.outbound_allowlist), "aca")
     error_message = "A new install must have no runtime environment (aca-<prefix>): every workload starts in front, app or workers."
   }
+}
+
+run "plan_identity_object_id_must_be_a_uuid" {
+  command = plan
+
+  variables {
+    plan_identity_object_id = "plan-identity"
+  }
+
+  expect_failures = [var.plan_identity_object_id]
 }

@@ -73,6 +73,16 @@ variable "ingress_allowed_cidrs" {
   }
 }
 
+variable "plan_identity_object_id" {
+  type        = string
+  description = "Object id of this Install's plan identity: the principal id of a user-assigned managed identity, or the object id of an app registration's service principal (its Enterprise application, not the registration itself). The module grants it Key Vault Secrets User on the install's vault, so that pull-request plans can refresh the vault's secrets after the first apply."
+
+  validation {
+    condition     = can(regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", var.plan_identity_object_id))
+    error_message = "plan_identity_object_id must be an Entra object id, a UUID."
+  }
+}
+
 variable "oidc_tenant_id" {
   type        = string
   description = "Directory (tenant) id of your identity provider."
