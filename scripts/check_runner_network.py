@@ -15,7 +15,8 @@ The allowed networks for an Install are, in order:
      variable on GitHub, a pipeline or variable-group variable on Azure DevOps): comma-separated
      CIDRs. Set it when the runner sits in a network peered with the install's, or when your
      platform team owns the network and there is no network/ root.
-  2. Otherwise address_space in deployments/<install>/network/terraform.tfvars.
+  2. Otherwise address_space in deployments/<install>/network/terraform.tfvars: every CIDR in
+     its list (or the single string an older copy of this template has).
 
 The variables arrive as JSON in VARS_JSON (the GitHub workflow passes `toJSON(vars)`; the Azure
 pipeline builds it from the step's environment). The runner's
@@ -41,7 +42,10 @@ import sys
 import tempfile
 from pathlib import Path
 
-ADDRESS_SPACE_RE = re.compile(r'^\s*address_space\s*=\s*"(?P<v>[^"]+)"', re.M)
+# address_space = ["10.40.0.0/24", "10.40.1.0/28"], on one line or several, or the single string
+# "10.20.0.0/21" of an older copy of this template.
+ADDRESS_SPACE_RE = re.compile(r'^\s*address_space\s*=\s*(?P<v>\[[^\]]*\]|"[^"]*")', re.M)
+QUOTED_RE = re.compile(r'"([^"]*)"')
 
 
 def runner_addresses() -> list[ipaddress.IPv4Address]:
@@ -88,7 +92,11 @@ def allowed_networks(repo: Path, install: str, variables: dict) -> tuple[list, s
                 f"the CIDRs your runner is in, or give {tfvars.relative_to(repo)} an address_space"
             )
         source = f"address_space in deployments/{install}/network/terraform.tfvars"
-        cidrs = [m.group("v")]
+        # Drop comments on each line of a list written over several lines, then take the strings.
+        value = "\n".join(line.split("#", 1)[0] for line in m.group("v").splitlines())
+        cidrs = QUOTED_RE.findall(value)
+        if not cidrs:
+            return [], f"{source} lists no CIDR"
     nets = []
     for c in cidrs:
         try:
@@ -140,6 +148,24 @@ def selftest() -> int:
     expect("no network root, no variable", check(repo, "edge", {}, [ip("10.20.3.4")]), False)
     expect("bad CIDR", check(repo, "prod", {"MASTERLY_RUNNER_NETWORKS": "nope"}, [ip("10.20.3.4")]),
            False)
+
+    # A list: a /24 for the environments and the runner, and a /28 for the private endpoints.
+    (net / "terraform.tfvars").write_text(
+        'address_space = ["10.40.0.0/24", "10.40.1.0/28"]\n'
+        '# address_space = ["10.99.0.0/16"]\n'
+    )
+    expect("list, runner in the /24", check(repo, "prod", {}, [ip("10.40.0.200")]), True)
+    expect("list, in the /28", check(repo, "prod", {}, [ip("10.40.1.5")]), True)
+    expect("list, outside both", check(repo, "prod", {}, [ip("10.40.2.5")]), False)
+    expect("list, a commented-out line is ignored", check(repo, "prod", {}, [ip("10.99.0.5")]), False)
+    (net / "terraform.tfvars").write_text(
+        'address_space = [\n  "10.40.0.0/24", # environments and runner\n'
+        '  "10.40.1.0/28", # "private endpoints"\n]\n'
+    )
+    expect("list over several lines", check(repo, "prod", {}, [ip("10.40.1.5")]), True)
+    expect("list over several lines, outside", check(repo, "prod", {}, [ip("10.41.0.5")]), False)
+    (net / "terraform.tfvars").write_text('address_space = []\n')
+    expect("empty list", check(repo, "prod", {}, [ip("10.40.0.5")]), False)
 
     for f in failures:
         print(f"SELFTEST FAIL: {f}")
