@@ -39,7 +39,7 @@ variable "github_business_id" {
 
 variable "runner_subnet_delegation" {
   type        = string
-  description = "For an Azure DevOps agent in the runner subnet (README.md, \"Azure DevOps\"): \"Microsoft.DevOpsInfrastructure/pools\" for Managed DevOps Pools, or \"Microsoft.App/environments\" for a Container Apps job agent. Leave null for a VM agent, or when github_business_id is set: a subnet takes one delegation."
+  description = "For an Azure DevOps agent in the runner subnet (docs/azure-devops.md, step 4): \"Microsoft.DevOpsInfrastructure/pools\" for Managed DevOps Pools, or \"Microsoft.App/environments\" for a Container Apps job agent. Leave null for a VM agent, or when github_business_id is set: a subnet takes one delegation."
   default     = null
 
   validation {

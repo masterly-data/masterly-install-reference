@@ -23,7 +23,7 @@ from a file instead of the registry (as scripts/check_template_pin.py does).
 It acts as the identity of the Azure DevOps service connection masterly-module-upgrade, whose
 token the pipeline passes in ADO_TOKEN. That identity needs Contribute, Create branch and
 Contribute to pull requests on this repository; the project's build service needs none of them
-(README.md, "Azure DevOps", step 6). The pull request it opens runs the plan and validate
+(docs/azure-devops.md, step 6). The pull request it opens runs the plan and validate
 pipelines through main's branch policy, like any other.
 
 A branch it pushed earlier whose pull request was never opened (a failed call, a missing
@@ -309,7 +309,7 @@ def main() -> int:
     except urllib.error.HTTPError as e:
         hint = (
             " Give the masterly-module-upgrade identity Contribute, Create branch and Contribute "
-            "to pull requests on this repository (README.md, 'Azure DevOps', step 6)."
+            "to pull requests on this repository (docs/azure-devops.md, step 6)."
             if e.code in (401, 403)
             else ""
         )

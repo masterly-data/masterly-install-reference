@@ -39,10 +39,9 @@ module "masterly" {
   app_subnet_id     = data.azurerm_subnet.environment["app"].id
   workers_subnet_id = data.azurerm_subnet.environment["workers"].id
 
-  # A new install starts in the final placement, so it never has to move. An install created
-  # from this template before module 0.26.0 runs every app in aca-<prefix> on snet-aca and must
-  # NOT take these lines in one apply: it moves in four applies, in the order the module's
-  # docs/networking.md gives under "Retiring the runtime environment" (README.md, "Upgrades").
+  # A new install starts in the final placement, so it never has to move. An existing install
+  # that runs every app in aca-<prefix> must NOT take these lines in one apply: it moves in the
+  # four applies the module's docs/networking.md gives under "Retiring the runtime environment".
   workers_environment        = "workers"
   frontend_environment       = "front"
   edge_environment           = "front"
@@ -136,12 +135,12 @@ module "masterly" {
   # Postgres administrator. ca-api and ca-workers connect as DML-only roles, so no app's
   # identity can change the schema (ADR 0120 §6). The module requires this choice in
   # production. The job runs in the workers environment, because this install has no runtime
-  # environment. An install created from this template before module 0.27.0 migrates at start,
-  # and sets migrations = "start" until it moves deliberately (README.md, "Upgrades").
+  # environment. An existing install that migrates at start sets migrations = "start" until it
+  # moves deliberately (the module's CHANGELOG, 0.27.0).
   migrations              = "job"
   migrate_job_environment = "workers"
 
-  # Bring your own Postgres instead with external_database_url (README.md).
+  # Bring your own Postgres instead with external_database_url (the module's docs/data-plane.md).
   external_database_url = var.external_database_url
   postgres_sku_name     = "GP_Standard_D2ds_v5"
   # A synchronous standby in another availability zone: a zone failure loses no data. Optional

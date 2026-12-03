@@ -6,7 +6,7 @@
 # at run time. Each Install has one stage, and it runs only when the change touches that Install
 # (scripts/ado_installs.py, which also fails the run when this list and deployments/ disagree).
 #
-# For each Install <i> listed below, the Azure DevOps project needs (README.md, "Azure DevOps"):
+# For each Install <i> listed below, the Azure DevOps project needs (docs/azure-devops.md):
 #
 #   service connections  masterly-<i>-plan, masterly-<i>-apply  workload identity federation
 #   variable groups      masterly-<i>-plan, masterly-<i>-apply  the bundle's secrets and the state
@@ -18,7 +18,7 @@
 # request creates. Until `pool` is set, the Install's install/ job is left out, and a change to
 # its install/ fails the run with the line to add.
 #
-# Another Install: copy deployments/prod/ (README.md, "Another Install"), add its entry between
+# Another Install: copy deployments/prod/ (docs/azure-devops.md, "Another Install"), add its entry between
 # the two marker lines, and create the resources above for it.
 
 parameters:
@@ -31,7 +31,7 @@ parameters:
       # installs: begin
       - name: prod
         # Uncomment the next line once the agent pool inside the install's network exists
-        # (README.md, "Azure DevOps", step 4):
+        # (docs/azure-devops.md, step 4):
         # pool: masterly-prod
         # network/ runs on Microsoft-hosted ubuntu-latest unless the next line names another
         # pool, which needs no route into the install's network:

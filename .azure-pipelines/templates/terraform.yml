@@ -47,7 +47,7 @@ steps:
   # install/ only: stop in the first second if this agent is outside the install's network,
   # instead of at the Key Vault after Postgres, Redis and Service Bus exist and are billing.
   # MASTERLY_RUNNER_NETWORKS[_<INSTALL>], when set as a pipeline or variable-group variable,
-  # overrides network/'s address_space (README.md, "Azure DevOps").
+  # overrides network/'s address_space (docs/azure-devops.md).
   - ${{ if eq(parameters.root, 'install') }}:
       - bash: |
           set -euo pipefail
@@ -103,7 +103,7 @@ steps:
           done
         fi
         if [ -n "$missing" ]; then
-          echo "##vso[task.logissue type=error]Not set in the variable group $VARIABLE_GROUP:$missing (README.md, 'Azure DevOps')"
+          echo "##vso[task.logissue type=error]Not set in the variable group $VARIABLE_GROUP:$missing (docs/azure-devops.md)"
           exit 1
         fi
 
@@ -112,7 +112,7 @@ steps:
         # cannot be refreshed. ARM_USE_AZUREAD signs in to the state account with Entra ID.
         connection="${AZURESUBSCRIPTION_SERVICE_CONNECTION_ID:-}"
         if [ -z "$connection" ]; then
-          echo "##vso[task.logissue type=error]The service connection $SERVICE_CONNECTION does not use workload identity federation. Recreate it as README.md, 'Azure DevOps', says: no secret."
+          echo "##vso[task.logissue type=error]The service connection $SERVICE_CONNECTION does not use workload identity federation. Recreate it as docs/azure-devops.md, step 2, says: no secret."
           exit 1
         fi
         export ARM_USE_OIDC=true ARM_USE_CLI=false ARM_USE_AZUREAD=true

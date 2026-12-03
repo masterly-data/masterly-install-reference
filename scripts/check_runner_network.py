@@ -111,7 +111,7 @@ def check(repo: Path, install: str, variables: dict, addrs: list) -> str | None:
         f"from {source}: {allowed}). In production the Key Vault is reachable only from inside "
         f"it, so this plan or apply would fail at the vault with 403 ForbiddenByConnection, "
         f"after creating paid resources. Run install/ on a runner in the runner subnet "
-        f"(README.md, 'The runner', or 'Azure DevOps' for an agent pool)"
+        f"(README.md, 'The runner', or docs/azure-devops.md, step 4, for an agent pool)"
     )
 
 
