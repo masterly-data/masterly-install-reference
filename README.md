@@ -19,7 +19,7 @@ first sign-in, is at
 ## Status
 
 Every pull request checks formatting and validates both roots. It also plans `install/` against
-mock providers, so a module version that needs a new input fails here first. As of 2026-12-03, neither
+mock providers, so a module version that needs a new input fails here first. As of 2026-12-17, neither
 the GitHub workflows nor the Azure Pipelines have applied an install to Azure, so plan your first
 install with Masterly alongside. This line will say when each of them has.
 
