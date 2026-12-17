@@ -18,8 +18,21 @@ alert_email             = "alerts@example.com"                   # REPLACE
 # Who may reach the install: your users' and your SDK and MCP clients' public addresses.
 ingress_allowed_cidrs = ["203.0.113.0/24"] # REPLACE
 
-# Apply 1: leave as is. Apply 2: https://<frontend_url host>/api/auth/callback
-oidc_redirect_uri = "https://redirect-not-yet-known.invalid/api/auth/callback"
+# oidc_redirect_uri is derived from the frontend's address in the same apply. Set it only when
+# users reach the frontend through another host, such as an Application Gateway.
+
+# Service accounts (the SDK's and MCP clients' identities) need your tenant trusted. Uncomment
+# with your registrations' values: each scope's name and app role's value as Entra puts them in
+# a token, and the MCP server's application (client) id. The module's docs/identity.md,
+# "Trusted issuer", lists what to register.
+# trusted_issuer = {
+#   api = { app_role = "REPLACE" } # the REST API registration's app role value
+#   mcp = {
+#     audience = "00000000-0000-0000-0000-000000000000" # REPLACE: the MCP server's client id
+#     scope    = "REPLACE"                              # its scope's name, not the api:// URI
+#     app_role = "REPLACE"                              # its app role's value
+#   }
+# }
 
 tags = {
   owner = "REPLACE"

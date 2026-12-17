@@ -34,9 +34,10 @@ variables {
   alert_email             = "alerts@example.com"
   ingress_allowed_cidrs   = ["203.0.113.0/24"]
 
-  registry_username          = "test"
-  registry_password          = "test"
-  license_token              = "test"
+  registry_username = "test"
+  registry_password = "test"
+  # The module checks the shape at plan: three base64url segments. Not a real licence.
+  license_token              = "eyJhbGciOiJFZERTQSJ9.eyJ0ZXN0Ijp0cnVlfQ.c2lnbmF0dXJl"
   license_public_jwk         = "{}"
   oidc_client_secret         = "test"
   builtin_auth_client_secret = "test"
@@ -78,6 +79,19 @@ run "production_plan_is_accepted" {
   assert {
     condition     = !contains(keys(output.outbound_allowlist), "aca")
     error_message = "A new install must have no runtime environment (aca-<prefix>): every workload starts in front, app or workers."
+  }
+}
+
+# The commented trusted_issuer in terraform.tfvars, uncommented: the module accepts it with
+# this root's oidc_* wiring (one tenant, that tenant's keys).
+run "trusted_issuer_is_accepted" {
+  command = plan
+
+  variables {
+    trusted_issuer = {
+      api = { app_role = "Masterly.Service" }
+      mcp = { audience = "22222222-2222-2222-2222-222222222222", scope = "mcp.access", app_role = "Masterly.Mcp" }
+    }
   }
 }
 

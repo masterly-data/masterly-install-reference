@@ -12,7 +12,7 @@ terraform {
     # name them by their real source (Azure/azapi, not a guessed hashicorp/azapi).
     azapi = {
       source  = "Azure/azapi"
-      version = "~> 2.9"
+      version = "~> 2.14"
     }
     random = {
       source  = "hashicorp/random"
