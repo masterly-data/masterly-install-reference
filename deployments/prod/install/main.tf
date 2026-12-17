@@ -59,6 +59,18 @@ module "masterly" {
   # "Zone redundancy").
   # environment_zone_redundant = true
 
+  # Azure creates a resource group for each environment's load balancer and public IP, named
+  # ME_<environment>_<resource group>_<location> and carrying none of your tags. If your Azure
+  # Policy needs those groups' names before the apply (to exclude them from a required-tags
+  # rule, say), name them here. Each must be a new group. Like zone redundancy, Azure fixes the
+  # name at creation: set it before the first apply and never change it, because adding,
+  # changing or removing an entry replaces that environment and every app in it.
+  # environment_infrastructure_resource_group_names = {
+  #   front   = "rg-masterly-prod-front-infra"
+  #   app     = "rg-masterly-prod-app-infra"
+  #   workers = "rg-masterly-prod-workers-infra"
+  # }
+
   # --- Who can reach the install ---------------------------------------------------
   # The frontend (people) and ca-edge (the SDK and MCP clients) are published on this
   # allowlist. The module refuses ca-edge with an empty one, which would mean unrestricted, and
