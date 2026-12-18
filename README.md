@@ -23,19 +23,6 @@ mock providers, so a module version that needs a new input fails here first. As 
 the GitHub workflows nor the Azure Pipelines have applied an install to Azure, so plan your first
 install with Masterly alongside. This line will say when each of them has.
 
-**Module 0.29.0 is due shortly (as of 2026-12-18).** It is the next published version after 0.27.0
-(0.28.0 was never published), and with it the first install takes one apply instead of two.
-[Pull request #12](https://github.com/masterly-data/masterly-install-reference/pull/12) moves this
-repository to it as soon as it is on the Terraform Registry. Until then:
-
-- **Do now; nothing here changes with 0.29.0:** "What you need", "Before the first apply" (the
-  preflight, the state storage account, the plan and apply identities), "GitHub setup", "The
-  runner", and pull request 1 of "The first install", the `network/` root.
-- **You may plan `install/`** against the 0.27.0 this branch pins, to check your inputs and
-  permissions. **Do not apply it.** Wait for 0.29.0, then plan again and apply.
-- The inputs 0.29.0 adds are optional. #12's README lists them, if you want to gather them early.
-  Run the preflight again from the 0.29.0 module before you apply.
-
 ## What you need
 
 Collect these before you start. The second column says where each one goes. CI variables and
