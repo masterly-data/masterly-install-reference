@@ -14,12 +14,11 @@ module "masterly" {
   # `init` take a newer release. Upgrades arrive as Dependabot pull requests that change this
   # line; the module's CHANGELOG.md says what each version needs from you.
   #
-  # PLACEHOLDER, NOT A RELEASE: this pull request waits for the next module version, the one
-  # under "Unreleased" in the module's CHANGELOG. Its number is not decided yet. Replace 0.0.0
-  # with that version once it is tagged and on the Terraform Registry; until then
-  # scripts/check_template_pin.py fails on "not published", on purpose.
+  # NOT YET PUBLISHED: 0.29.0 is the next module version. Until it is tagged and on the
+  # Terraform Registry, scripts/check_template_pin.py fails on "not published", on purpose,
+  # and this pull request does not merge. Delete this paragraph when it is.
   source  = "masterly-data/masterly/azurerm"
-  version = "0.0.0"
+  version = "0.29.0"
 
   mode = "production"
 
