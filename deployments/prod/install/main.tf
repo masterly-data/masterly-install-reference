@@ -13,8 +13,12 @@ module "masterly" {
   # versions (.terraform.lock.hcl covers providers only), so a range would let every fresh
   # `init` take a newer release. Upgrades arrive as Dependabot pull requests that change this
   # line; the module's CHANGELOG.md says what each version needs from you.
+  #
+  # NOT YET PUBLISHED: 0.28.0 is the next module version. Until it is tagged and on the
+  # Terraform Registry, scripts/check_template_pin.py fails on "not published", on purpose,
+  # and this pull request does not merge. Delete this paragraph when it is.
   source  = "masterly-data/masterly/azurerm"
-  version = "0.27.0"
+  version = "0.28.0"
 
   mode = "production"
 
@@ -49,19 +53,39 @@ module "masterly" {
   retire_runtime_environment = true
 
   # Zone redundancy for the three environments is off. Azure fixes it when it creates an
-  # environment, so choose it before apply 1: with it on, also set frontend_min_replicas and
+  # environment, so choose it before the first apply: with it on, also set frontend_min_replicas and
   # workers_min_replicas to 2, and keep postgres_zone_redundant_ha below (docs/networking.md,
   # "Zone redundancy").
   # environment_zone_redundant = true
 
+  # Azure creates a resource group for each environment's load balancer and public IP, named
+  # ME_<environment>_<resource group>_<location> and carrying none of your tags. If your Azure
+  # Policy needs those groups' names before the apply (to exclude them from a required-tags
+  # rule, say), name them here. Each must be a new group. Like zone redundancy, Azure fixes the
+  # name at creation: set it before the first apply and never change it, because adding,
+  # changing or removing an entry replaces that environment and every app in it.
+  # environment_infrastructure_resource_group_names = {
+  #   front   = "rg-masterly-prod-front-infra"
+  #   app     = "rg-masterly-prod-app-infra"
+  #   workers = "rg-masterly-prod-workers-infra"
+  # }
+
   # --- Who can reach the install ---------------------------------------------------
   # The frontend (people) and ca-edge (the SDK and MCP clients) are published on this
-  # allowlist, and the module refuses ca-edge with an empty one, which would mean unrestricted.
+  # allowlist. The module refuses ca-edge with an empty one, which would mean unrestricted, and
+  # with one that admits every IPv4 address (0.0.0.0/0, or ranges that together cover it).
+  # IPv4 only.
   ingress_allowed_cidrs = var.ingress_allowed_cidrs
+
+  # The API hosts of the GitOps providers your Environments bind to, such as
+  # "https://api.github.com" or "https://dev.azure.com". Each is listed in outbound_allowlist
+  # for your egress firewall; it changes no app.
+  # gitops_api_urls = ["https://api.github.com"]
 
   # ca-edge, the machine entry point: REST, SDK and MCP callers reach the api only through it.
   # {} takes the module's defaults: 10 MiB bodies, 600 requests per token and 1,800 per client
-  # address per minute per replica, and the module's pinned Envoy image. Its URL is the
+  # address per minute per replica, and the module's pinned Envoy image, pulled from Masterly's
+  # registry with the same credential as the other apps (not from Docker Hub). Its URL is the
   # edge_url output.
   edge = {}
 
@@ -89,16 +113,24 @@ module "masterly" {
   oidc_allowed_issuers = "https://login.microsoftonline.com/${var.oidc_tenant_id}/v2.0"
   oidc_jwks_uri        = "https://login.microsoftonline.com/${var.oidc_tenant_id}/discovery/v2.0/keys"
 
-  # The frontend's hostname is an output of the first apply. Leave the placeholder for apply 1,
-  # read `frontend_url`, register https://<host>/api/auth/callback at your IdP, set this in
-  # terraform.tfvars and apply again.
+  # Null (the default): the module derives https://<frontend_url host>/api/auth/callback in the
+  # same apply, so the first install is one apply. Register that URI at
+  # your IdP once the apply has finished; nothing reads it before a user signs in. Set it only
+  # when users reach the frontend through another host, such as an Application Gateway.
   oidc_redirect_uri = var.oidc_redirect_uri
+
+  # Service accounts (the SDK's and MCP clients' identities) are bound to your own Entra
+  # clients, so they need your tenant trusted: without trusted_issuer no service account can be
+  # created. Null trusts no external token. The module's docs/identity.md ("Trusted issuer")
+  # lists the app roles and scopes to register; read it before you set this on an install that
+  # already has service accounts made on an api older than v0.139.0, which stop working at the apply.
+  trusted_issuer = var.trusted_issuer
 
   # --- The platform sign-in gate --------------------------------------------------
   # Container Apps built-in authentication with Entra ID on ca-frontend: a browser signs in at
   # the platform (may it reach the frontend at all?) before the application's own sign-in
   # (which member, which roles). Production requires it, or builtin_auth_opt_out with a
-  # recorded reason. Like oidc_redirect_uri, its callback is known after apply 1: register
+  # recorded reason. Like oidc_redirect_uri, its callback is known once the apply has finished: register
   # https://<frontend_url host>/.auth/login/aad/callback as a Web redirect URI on
   # builtin_auth_client_id's registration, with ID tokens enabled (README.md, "The first
   # install"). ca-api stays ungated (builtin_auth_api is off): it is internal, and reached only
@@ -123,6 +155,8 @@ module "masterly" {
   enable_redis   = true
   redis_offering = "managed"
 
+  # The Key Vault needs ca-workers (or worker pools): the module refuses enable_key_vault
+  # without one, because only a workers process signs audit checkpoints.
   enable_workers     = true
   enable_service_bus = true
 
@@ -138,11 +172,16 @@ module "masterly" {
   # identity can change the schema (ADR 0120 §6). The module requires this choice in
   # production. The job runs in the workers environment, because this install has no runtime
   # environment. An existing install that migrates at start sets migrations = "start" until it
-  # moves deliberately (the module's CHANGELOG, 0.27.0).
+  # moves deliberately (the module's CHANGELOG, 0.27.0). With "start" and database_auth =
+  # "entra", ca-workers runs as its own identity, and the plan refuses an api_image below
+  # v0.147.0: roll ca-api to that release first (the module's CHANGELOG says how).
   migrations              = "job"
   migrate_job_environment = "workers"
 
   # Bring your own Postgres instead with external_database_url (the module's docs/data-plane.md).
+  # A new starter server runs PostgreSQL 18; an existing one keeps the major version it runs
+  # until you set postgres_version (the module's docs/data-plane.md, "Upgrading the PostgreSQL
+  # major version").
   external_database_url = var.external_database_url
   postgres_sku_name     = "GP_Standard_D2ds_v5"
   # A synchronous standby in another availability zone: a zone failure loses no data. Optional
@@ -181,7 +220,7 @@ data "azurerm_subnet" "private_endpoints" {
 
 output "frontend_url" {
   value       = module.masterly.frontend_url
-  description = "After apply 1: register https://<this host>/api/auth/callback at your IdP, then set oidc_redirect_uri and apply again."
+  description = "Once the apply has finished: register https://<this host>/api/auth/callback at your IdP, and https://<this host>/.auth/login/aad/callback on builtin_auth_client_id's registration."
 }
 
 output "edge_url" {

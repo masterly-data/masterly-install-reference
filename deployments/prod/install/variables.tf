@@ -55,7 +55,7 @@ variable "registry_password" {
 variable "license_token" {
   type        = string
   sensitive   = true
-  description = "The signed licence JWT (bundle, secret)."
+  description = "The signed licence JWT: the install bundle's initial_license_jwt (secret). The module checks its shape at plan (three base64url segments, no whitespace) and names the bundle field if it is wrong; trim a value read from a file."
 }
 
 variable "license_public_jwk" {
@@ -112,8 +112,24 @@ variable "builtin_auth_client_secret" {
 
 variable "oidc_redirect_uri" {
   type        = string
-  description = "The sign-in callback. The placeholder for apply 1; https://<frontend_url host>/api/auth/callback for apply 2."
-  default     = "https://redirect-not-yet-known.invalid/api/auth/callback"
+  description = "Optional. The sign-in callback. Null: the module derives https://<frontend_url host>/api/auth/callback in the same apply. Set it only when users reach the frontend through another host, such as an Application Gateway."
+  default     = null
+}
+
+variable "trusted_issuer" {
+  type = object({
+    api = object({
+      scope    = optional(string)
+      app_role = string
+    })
+    mcp = object({
+      audience = string
+      scope    = string
+      app_role = string
+    })
+  })
+  description = "Optional. Trust your Entra tenant's access tokens, so service accounts can be bound to your own Entra clients: the REST API's app role and, optionally, its delegated scope (left out, no person's token from your tenant passes), and the MCP server's application (client) ID, scope and app role. Null (the default) trusts no external token, and no service account can be created. See the module's docs/identity.md, \"Trusted issuer\"."
+  default     = null
 }
 
 variable "initial_owner_email" {
